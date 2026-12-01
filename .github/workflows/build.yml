@@ -1,4 +1,4 @@
-name: Fabriquer l'APK Spore Saga
+name: Fabriquer l'APK Legend of the Trees
 
 on:
   push:
@@ -36,12 +36,12 @@ jobs:
           chmod +x gradlew
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew assembleRelease --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/SporeSaga.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/LegendOfTheTrees.apk"
 
       - name: Publier l'APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
-          name: Spore Saga (build ${{ github.run_number }})
-          body: Ouvre SporeSaga.apk depuis ton telephone Android pour installer le jeu.
-          files: SporeSaga.apk
+          name: Legend of the Trees (build ${{ github.run_number }})
+          body: Ouvre LegendOfTheTrees.apk depuis ton telephone Android pour installer le jeu.
+          files: LegendOfTheTrees.apk

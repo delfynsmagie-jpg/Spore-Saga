@@ -1,4 +1,4 @@
-# Spore Saga 🍄
-RPG idle mobile : un petit champignon combat des vagues de monstres, ouvre des lanternes magiques pour trouver de l'équipement, choisit une classe, collectionne sorts, compagnons et montures.
+# Legend of the Trees 🌳🍄
+RPG idle mobile : des esprits-arbres façon manga (avec un champignon sur la tête !) combattent des vagues de monstres, ouvrent des lanternes magiques, choisissent une classe, collectionnent sorts, compagnons, montures, tenues et artefacts, rejoignent un clan et participent aux événements de la semaine.
 
-L'APK Android est fabriqué automatiquement à chaque modification : voir l'onglet **Releases** → `SporeSaga.apk`.
+L'APK Android est fabriqué automatiquement à chaque modification : onglet **Releases** → `LegendOfTheTrees.apk`.
