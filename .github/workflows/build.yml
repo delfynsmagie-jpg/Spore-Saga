@@ -37,6 +37,9 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           ./gradlew assembleRelease --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/LegendOfTheTrees.apk"
+          # fichiers de mise a jour automatique : le jeu seul + son numero de version
+          cp app/src/main/assets/www/index.html "$GITHUB_WORKSPACE/game.html"
+          echo "${{ github.run_number }}" > "$GITHUB_WORKSPACE/version.txt"
 
       - name: Publier l'APK
         uses: softprops/action-gh-release@v2
@@ -44,4 +47,7 @@ jobs:
           tag_name: apk-${{ github.run_number }}
           name: Legend of the Trees (build ${{ github.run_number }})
           body: Ouvre LegendOfTheTrees.apk depuis ton telephone Android pour installer le jeu.
-          files: LegendOfTheTrees.apk
+          files: |
+            LegendOfTheTrees.apk
+            game.html
+            version.txt
