@@ -1,0 +1,4 @@
+Sauvegarde complète de Legend of the Trees v6.3 (2 décembre 2026)
+
+Contenu : code source (src/), script d'assemblage (build.py), jeu assemblé (dist/index.html), projet Android (android/), tests (t*.js).
+Pour restaurer : décompresser l'archive, puis python3 build.py.
