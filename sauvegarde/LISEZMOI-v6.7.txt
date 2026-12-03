@@ -1,0 +1,4 @@
+Sauvegarde complète avant l'intégration des packs (v6.8) et avant PixiJS.
+- SporeSaga-Android-v6.7.zip : l'appli Android telle que publiée en v6.7
+- Sources-v6.7-et-v6.8.zip : sources du jeu, outils et tests
+Pour revenir en arrière : reconstruire depuis ces fichiers.
