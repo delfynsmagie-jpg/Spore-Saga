@@ -1,37 +1,122 @@
 rules_version = '2';
+// Legend of the Tree — règles de sécurité Firestore (v7.4)
+// À publier dans la console Firebase : Firestore Database → Règles → coller ce fichier → Publier.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ---------- outils ----------
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    // le fondateur : son adresse Google, vérifiée par Google
+    function isFounder() {
+      return signedIn() && request.auth.token.email == 'delfynsmagie@gmail.com' && request.auth.token.email_verified == true;
+    }
+    function nd() { return request.resource.data; }
+    function isNum(v) { return v is int || v is float; }
+    // champ facultatif : texte de longueur limitée
+    function optStr(k, max) { return !(k in nd()) || nd()[k] == null || (nd()[k] is string && nd()[k].size() <= max); }
+    // champ facultatif : nombre dans des bornes raisonnables
+    function optNum(k, lo, hi) { return !(k in nd()) || nd()[k] == null || (isNum(nd()[k]) && nd()[k] >= lo && nd()[k] <= hi); }
+    // champ facultatif : nombre positif (sans plafond : les dégâts et la puissance grandissent beaucoup)
+    function optPos(k) { return !(k in nd()) || nd()[k] == null || (isNum(nd()[k]) && nd()[k] >= 0); }
+    // ni drapeau « fondateur » usurpé, ni document géant
+    function noFakeAdmin() { return !('adm' in nd()) || nd().adm == false || isFounder(); }
+
+    // ---------- sauvegarde en ligne : seulement le joueur lui-même ----------
     match /saves/{uid} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, delete: if isMe(uid);
+      allow write: if isMe(uid)
+        && nd().size() <= 24
+        && optStr('data', 950000) && optStr('sig', 128) && optStr('name', 40)
+        && optNum('level', 0, 1000) && optNum('maxStage', 0, 1000000);
     }
+
+    // ---------- fiche publique du joueur (classements, amis) ----------
     match /players/{uid} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == uid;
+      allow read: if signedIn();
+      allow delete: if isMe(uid);
+      allow write: if isMe(uid)
+        && nd().size() <= 60
+        && optStr('name', 24) && optStr('clan', 40) && optStr('code', 24) && optStr('cls', 24)
+        && optNum('level', 0, 1000) && optNum('maxStage', 0, 1000000) && optPos('power') && optNum('trophies', 0, 1000000000000)
+        && noFakeAdmin();
     }
+
+    // ---------- clans ----------
     match /clans/{id} {
-      allow read, create, update: if request.auth != null;
-      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+      function cd() { return resource.data; }
+      function ownerOk() { return cd().owner == request.auth.uid; }
+      function isMember() { return request.auth.uid in cd().members; }
+      function isStaff() { return ownerOk() || (isMember() && cd().members[request.auth.uid].role in ['chef', 'officier']); }
+      function memDiff() { return nd().members.diff(cd().members); }
+      function shapeOk() {
+        return nd().members is map && nd().members.size() <= 30
+          && nd().name is string && nd().name.size() >= 2 && nd().name.size() <= 40
+          && optStr('desc', 200) && optStr('emblem', 16) && optStr('col', 16)
+          && (!('log' in nd()) || (nd().log is list && nd().log.size() <= 40))
+          && optNum('level', 1, 30) && optNum('bossLvl', 0, 100000) && optNum('xp', 0, 1000000000000000) && optNum('bossHp', -10, 10);
+      }
+      // nom, chef, emblème, couleur, serveur, ouverture : seulement le chef
+      function identityKept() {
+        return !nd().diff(cd()).affectedKeys().hasAny(['name', 'owner', 'emblem', 'col', 'sv', 'open', 'created']);
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && shapeOk() && nd().owner == request.auth.uid && nd().members.keys().hasOnly([request.auth.uid]);
+      allow delete: if signedIn() && ownerOk();
+      allow update: if signedIn() && shapeOk() && (
+        // le chef fait ce qu'il veut dans son clan (sauf donner le clan à quelqu'un qui n'en fait pas partie)
+        (ownerOk() && nd().owner in nd().members)
+        // un membre : il peut se mettre à jour lui-même, partir, jouer (Titan, dons, xp) ; les gradés gèrent les autres membres
+        || (isMember() && identityKept() && memDiff().addedKeys().size() == 0
+            && (isStaff() || (memDiff().removedKeys().hasOnly([request.auth.uid]) && memDiff().changedKeys().hasOnly([request.auth.uid]))))
+        // rejoindre un clan ouvert : on s'ajoute soi-même, rien d'autre
+        || (!isMember() && cd().open != false && nd().diff(cd()).affectedKeys().hasOnly(['members', 'log'])
+            && memDiff().addedKeys().hasOnly([request.auth.uid]) && memDiff().removedKeys().size() == 0 && memDiff().changedKeys().size() == 0)
+      );
+
+      // chat du clan : réservé aux membres
       match /chat/{m} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && request.resource.data.txt is string && request.resource.data.txt.size() <= 160;
+        function inClan() { return request.auth.uid in get(/databases/$(database)/documents/clans/$(id)).data.members; }
+        allow read: if signedIn() && inClan();
+        allow create: if signedIn() && inClan() && nd().uid == request.auth.uid
+          && nd().txt is string && nd().txt.size() <= 160 && optStr('n', 24) && nd().size() <= 20 && noFakeAdmin();
+        allow delete: if isFounder();
       }
     }
+
+    // ---------- cadeaux entre amis : 1 par jour et par ami ----------
     match /gifts/{id} {
-      allow read: if request.auth != null && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
-      allow create, update: if request.auth != null && request.resource.data.from == request.auth.uid;
-      allow delete: if request.auth != null && resource.data.to == request.auth.uid;
+      allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+      allow create, update: if signedIn() && nd().from == request.auth.uid && nd().to is string && nd().to != request.auth.uid
+        && id == nd().to + '_' + request.auth.uid + '_' + nd().day.replace('-', '')
+        && nd().size() <= 6 && optStr('fromName', 24) && optStr('day', 12);
+      allow delete: if signedIn() && resource.data.to == request.auth.uid;
     }
+
+    // ---------- chat du monde ----------
     match /chat/{m} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && request.resource.data.txt is string && request.resource.data.txt.size() <= 160;
+      allow read: if signedIn();
+      allow create: if signedIn() && nd().uid == request.auth.uid
+        && nd().txt is string && nd().txt.size() <= 160 && optStr('n', 24) && nd().size() <= 20 && noFakeAdmin();
+      allow delete: if isFounder();
     }
+
+    // ---------- courrier : envoyé uniquement par le fondateur ----------
     match /mail/{id} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.token.email == 'delfynsmagie@gmail.com';
+      allow read: if signedIn();
+      allow write: if isFounder();
     }
+
+    // ---------- classements de la semaine, arène, tournoi, inter-serveurs (collections wb…) ----------
     match /{coll}/{uid} {
-      allow read: if request.auth != null && coll.matches('wb[0-9]+');
-      allow write: if request.auth != null && coll.matches('wb[0-9]+') && request.auth.uid == uid;
+      allow read: if signedIn() && coll.matches('wb[0-9]+');
+      allow delete: if isMe(uid) && coll.matches('wb[0-9]+');
+      allow write: if isMe(uid) && coll.matches('wb[0-9]+')
+        && nd().size() <= 60
+        && optStr('name', 24) && optStr('n', 24) && optStr('tname', 24) && optStr('team', 128) && optStr('clan', 40)
+        && optNum('pts', 0, 1000000000) && optNum('wins', 0, 10000000) && optNum('fights', 0, 10000000) && optPos('dmg')
+        && optPos('power') && optNum('level', 0, 1000)
+        && noFakeAdmin();
     }
   }
 }
